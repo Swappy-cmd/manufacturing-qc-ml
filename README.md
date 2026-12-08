@@ -3,6 +3,11 @@
 **Team:** Swapnil Gupta (1RV24CS294) and Suhaas Raju Kiran (1RV24CS286), AI & ML experiential learning, RVCE (5th sem, 2026).
 **Comparative ML-Based Defect Prediction, Explainability and Process Recommendation**
 
+| Best model (confusion matrix) | What drives each prediction (SHAP) |
+|---|---|
+| ![](docs/plastic_confusion_best.png) | ![](docs/plastic_shap_global_by_class.png) |
+
+
 PREDICT → EXPLAIN → RECOMMEND → VALIDATE
 
 - Primary dataset: Plastic Road Lens injection-moulding data (1,451 lenses, 13 parameters, 4 quality classes).
