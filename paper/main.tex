@@ -1,0 +1,747 @@
+\documentclass[journal]{IEEEtran}
+
+% ------------------------------------------------------------------ packages
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\renewcommand{\arraystretch}{1.12}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\hyphenation{in-jec-tion mould-ing}
+
+\begin{document}
+
+\title{Intelligent Manufacturing Quality Control Using Predictive and Prescriptive Machine Learning:\\
+Comparative ML-Based Defect Prediction, Explainability and Process Recommendation}
+
+\author{Suhas~Raju and Swapnil~Gupta%
+\thanks{S. Raju and S. Gupta are with the Department of Computer Science and Engineering,
+RV College of Engineering, Bengaluru, India.}}
+
+\markboth{Intelligent Manufacturing Quality Control Using Predictive and Prescriptive ML}%
+{Raju and Gupta: Predictive and Prescriptive ML for Manufacturing Quality Control}
+
+\maketitle
+
+% ------------------------------------------------------------------ abstract
+\begin{abstract}
+Product quality in injection moulding and related processes depends on many interacting machine
+parameters, and conventional threshold-based inspection detects defects only after material, energy
+and machine time have been consumed. This paper presents a reproducible framework that combines
+predictive quality classification, model explainability and constrained, model-guided process
+recommendation, and evaluates the same methodology on an independent manufacturing dataset. Six
+classifiers---logistic regression, decision tree, random forest, support vector machine, XGBoost and a
+multilayer perceptron---are tuned under an identical stratified five-fold cross-validation protocol on
+the public plastic road-lens injection-moulding dataset (1451 samples, 13 process parameters, four
+quality classes) and selected by a pre-declared rule based on cross-validated macro-F1. Random forest
+and XGBoost are statistically indistinguishable (cross-validated macro-F1 of 0.949 for both); the
+selected random forest attains 93.1\% accuracy, 0.929 macro-F1 and 0.988 macro one-vs-rest ROC-AUC on
+a held-out test set. SHAP analysis indicates that cycle time, plasticizing time, filling time and peak
+injection pressure dominate the model's decisions, while exploratory analysis suggests that the
+influence of cycle time is likely confounded with production run. A constrained recommendation engine
+that restricts candidates to the observed and data-supported operating region raises the mean
+model-predicted probability of the target class from 2.4\% to 54.1\% for 233 test samples with a
+median parameter change of 2.5\%; these are model-based hypotheses, not physically validated effects.
+On the SECOM semiconductor dataset, used solely for external validation, the same workflow yields
+cross-validated ROC-AUC between 0.60 and 0.71, showing that the methodology transfers whereas
+predictive performance is strongly domain dependent.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Explainable artificial intelligence, injection moulding, machine learning, manufacturing quality
+control, prescriptive analytics, process recommendation, SHAP, SECOM.
+\end{IEEEkeywords}
+
+% ================================================================== I
+\section{Introduction}
+\IEEEPARstart{Q}{uality} control is a central concern in discrete manufacturing. In plastic injection
+moulding, the quality of each part depends on temperatures, pressures, forces and timings that
+interact non-linearly, and in many plants the final quality is measured only after production, for
+example by photometric testing of optical components. Defective parts are therefore discovered late,
+after the associated resources have already been spent.
+
+Machine learning (ML) offers a way to estimate quality from process data recorded during
+production~\cite{wuest2016,koksal2011}. However, three practical obstacles limit the usefulness of a
+purely predictive model. First, no single algorithm is uniformly best, so the choice of model should be
+an experimental outcome rather than an assumption. Second, a prediction such as ``this part is likely
+to be waste'' is not actionable unless operators can see which parameters drive it. Third, operators
+need guidance on how settings might be changed, and that guidance must remain within realistic
+operating limits and must not be confused with established cause--effect knowledge.
+
+This paper addresses these issues with a single reproducible pipeline organised as
+\emph{predict $\rightarrow$ explain $\rightarrow$ recommend $\rightarrow$ validate}. The main
+contributions are:
+\begin{enumerate}
+\item a leakage-safe comparative evaluation of six classifier families under an identical tuning and
+cross-validation budget, with model selection by a pre-declared rule that does not use the test set;
+\item a global and local explanation of the selected model using SHAP~\cite{lundberg2017}, cross-checked
+with permutation importance and interpreted explicitly as model association rather than causation;
+\item a constrained recommendation engine that searches for nearby process settings with higher
+model-predicted target-quality probability, rejecting candidates outside the observed range or far
+from the training data; and
+\item an external validation of the same methodology on the SECOM semiconductor dataset~\cite{secom},
+processed entirely separately from the primary data.
+\end{enumerate}
+The contribution is a practical and reproducible framework; no new learning algorithm is proposed.
+
+% ================================================================== II
+\section{Related Work}
+\label{sec:related}
+Wuest \emph{et al.}~\cite{wuest2016} review the advantages and challenges of ML in manufacturing,
+highlighting high-dimensional, heterogeneous process data and the need for interpretable results.
+K\"oksal \emph{et al.}~\cite{koksal2011} survey data-mining applications for quality improvement in
+manufacturing, covering quality description, prediction, classification and parameter optimisation
+tasks. Polenta \emph{et al.}~\cite{polenta2022} released the plastic road-lens dataset used here and
+compared k-nearest neighbours, decision tree, random forest, gradient-boosted trees, support vector
+machine and multilayer perceptron under stratified five-fold cross-validation. The SECOM
+dataset~\cite{secom} is a widely used benchmark for semiconductor yield prediction and is characterised
+by many sensor signals, missing values and a small number of failures.
+
+On the methodological side, random forests~\cite{breiman2001} and gradient-boosted trees such as
+XGBoost~\cite{chen2016} are strong learners for tabular data. SHAP~\cite{lundberg2017} unifies several
+additive feature-attribution methods using Shapley values, and its tree-specific extension supports
+global understanding from local explanations~\cite{lundberg2020}. For imbalanced data, SMOTE~\cite{chawla2002}
+and cost-sensitive learning are common remedies~\cite{he2009}. Table~\ref{tab:lit} summarises how these
+works relate to the present study.
+
+\begin{table}[!t]
+\caption{Representative Literature and Relation to This Work}
+\label{tab:lit}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{0.17\columnwidth}L{0.36\columnwidth}L{0.37\columnwidth}@{}}
+\toprule
+Work & Focus & Relation to this work \\
+\midrule
+\cite{wuest2016} & Review of ML in manufacturing & Motivation; interpretability needs \\
+\cite{koksal2011} & Review of data mining for quality & Task taxonomy (prediction, optimisation) \\
+\cite{polenta2022} & Six classifiers on road-lens data & Same primary dataset; we add hold-out test, XAI, recommendation, external validation \\
+\cite{secom} & Semiconductor process dataset & External validation only \\
+\cite{lundberg2017,lundberg2020} & SHAP attribution & Explainability layer \\
+\cite{chawla2002,he2009} & Imbalanced learning & Class weighting used; SMOTE proposed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================== III
+\section{Research Gap and Motivation}
+\label{sec:gap}
+Prior work demonstrates that ML can predict manufacturing quality~\cite{koksal2011,polenta2022}, and
+that SHAP can explain tabular models~\cite{lundberg2020}. We do not claim that these elements are new
+individually. The gap addressed here is one of integration and evaluation practice: (i) comparisons are
+often reported with cross-validated accuracy alone, without a separate held-out test set or a declared
+selection rule; (ii) predictions are seldom linked to explanations and to actionable, \emph{constrained}
+setting changes in one reproducible pipeline; and (iii) frameworks are rarely tested on a second,
+unrelated manufacturing dataset to separate the transferability of the method from the difficulty of
+a particular dataset.
+
+% ================================================================== IV
+\section{Problem Formulation}
+\label{sec:problem}
+Let $\mathbf{x}\in\mathbb{R}^{d}$ denote the $d=13$ process parameters of one moulded lens and
+$y\in\{\mathrm{W},\mathrm{A},\mathrm{T},\mathrm{I}\}$ its quality class (Waste, Acceptable, Target,
+Inefficient). The goals are:
+\begin{enumerate}
+\item \emph{Prediction:} learn $f(\mathbf{x}) = \hat{P}(y\mid\mathbf{x})$ from data.
+\item \emph{Explanation:} attribute $f_c(\mathbf{x})$ for class $c$ to the input features.
+\item \emph{Recommendation:} given the current setting $\mathbf{x}_0$, find a feasible
+$\mathbf{x}^\star$ close to $\mathbf{x}_0$ with higher $\hat{P}(\mathrm{T}\mid\mathbf{x}^\star)$ and
+lower $\hat{P}(\mathrm{W}\mid\mathbf{x}^\star)$.
+\item \emph{Validation:} assess whether the same pipeline is useful on an independent dataset.
+\end{enumerate}
+The following research questions (RQs) are investigated. RQ1: Which classifier performs best on the
+primary dataset? RQ2: Which parameters most influence the model? RQ3: Can the model recommend feasible
+settings with improved predicted quality? RQ4: Does the framework generalise to SECOM?
+
+% ================================================================== V
+\section{Datasets}
+\label{sec:data}
+\subsection{Primary Dataset: Plastic Road Lenses}
+The dataset of Polenta \emph{et al.}~\cite{polenta2022} contains 1451 road lenses produced on an
+injection-moulding machine over five production days. Each sample has 13 numeric process parameters:
+melt and mould temperature, filling, plasticizing and cycle time, closing force and clamping-force
+peak, torque peak and mean, back-pressure and injection-pressure peaks, screw position at the end of
+hold pressure, and shot volume. The label is derived from the general uniformity $U_0$ of the lens with
+respect to UNI EN 13201-2:2016: Waste ($U_0<0.40$, non-compliant), Acceptable ($0.40\le U_0<0.45$),
+Target ($0.45\le U_0\le0.50$) and Inefficient ($U_0>0.50$, excessive resource use). The class counts in
+the published CSV are 370, 406, 310 and 365, respectively (the repository description lists 360 for
+Inefficient; all 1451 rows are used).
+
+\subsection{External Dataset: SECOM}
+SECOM~\cite{secom} contains 1567 production entities with 590 anonymised sensor features, a pass/fail
+label and a timestamp. Only 104 entities (6.6\%) fail. Of all cells, 4.5\% are missing; 538 features
+contain missing values, 28 are more than 50\% missing and 116 are constant. SECOM is used \emph{only}
+for external validation and is never merged with the primary data; its features have no
+correspondence to injection-moulding parameters. Table~\ref{tab:datasets} contrasts the two datasets.
+
+\begin{table}[!t]
+\caption{Dataset Comparison}
+\label{tab:datasets}
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Property & Plastic road lens & SECOM \\
+\midrule
+Domain & Injection moulding & Semiconductor fab \\
+Role & Primary & External validation \\
+Samples & 1451 & 1567 \\
+Features & 13 (named) & 590 (anonymised) \\
+Classes & 4 (ordinal quality) & 2 (pass/fail) \\
+Minority share & 21.4\% (Target) & 6.6\% (Fail) \\
+Missing cells & 0\% & 4.5\% \\
+Constant features & 0 & 116 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================== VI
+\section{Data Preparation and Exploratory Analysis}
+\label{sec:eda}
+\subsection{Validation and Cleaning}
+The primary data contain no missing values, no duplicate rows and only numeric features, and the labels
+match the published definitions. Outliers were identified with the interquartile-range rule but
+\emph{retained}: rows with at least one outlying value are concentrated in particular classes
+(Inefficient 278, Waste 215, Target 106, Acceptable 46), indicating that they carry quality
+information rather than measurement errors.
+
+\subsection{Exploratory Findings}
+Fig.~\ref{fig:box} shows the parameter distributions per class. Cycle time separates the classes most
+strongly (one-way ANOVA $F=12\,734$): Waste and Acceptable lenses cluster near 74.8\,s, while Target
+and Inefficient lenses lie near 75.6--75.8\,s. Because cycle time is usually a near-constant machine
+setting, this pattern most likely reflects differences between production runs rather than a direct
+physical effect of a one-second change. The next most discriminative parameters are peak injection
+pressure ($F=376$), mould temperature ($F=369$), filling time ($F=319$) and shot volume ($F=261$).
+Several parameters are strongly correlated (e.g., closing force and clamping-force peak; torque peak and
+torque mean), which affects the interpretation of importance measures (Section~\ref{sec:xai}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{plastic_03_boxplots_by_class.png}
+\caption{Distribution of the 13 process parameters per quality class (plastic road-lens dataset).}
+\label{fig:box}
+\end{figure*}
+
+\subsection{Preprocessing}
+Table~\ref{tab:prep} lists the preprocessing techniques and their status. All operations that are
+fitted to data are placed inside scikit-learn pipelines~\cite{pedregosa2011} so that they are re-fitted
+on each training fold, avoiding leakage~\cite{kaufman2012}. Standardisation is applied only to
+scale-sensitive models (logistic regression, SVM, MLP); tree models use raw values. Labels 1--4 are
+re-indexed to 0--3 in the same order. Because the primary classes are mildly imbalanced (310--406
+samples), no resampling is applied and macro-averaged metrics are reported.
+
+For SECOM, a dedicated pipeline (fitted per fold) removes features with more than 50\% missing values,
+imputes the remainder with the median, removes constant features with a variance filter, standardises,
+and keeps the 40 features with the highest ANOVA $F$ score (SelectKBest). Class weighting is set
+inversely proportional to class frequency, and XGBoost uses a positive-class weight of 14.1 (the
+training-set ratio of pass to fail).
+
+\begin{table}[!t]
+\caption{Preprocessing and Experimental Techniques}
+\label{tab:prep}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{0.42\columnwidth}L{0.48\columnwidth}@{}}
+\toprule
+Technique & Status \\
+\midrule
+StandardScaler & Implemented (LR, SVM, MLP) \\
+MinMaxScaler, RobustScaler & Considered; not used \\
+Class-weighted learning & Implemented (SECOM) \\
+SMOTE~\cite{chawla2002} & Proposed (future work) \\
+Correlation analysis & Implemented (EDA) \\
+ANOVA $F$ / SelectKBest & Implemented (EDA; SECOM selection) \\
+Mutual information & Considered; not used \\
+Variance filtering & Implemented (SECOM) \\
+Permutation importance & Implemented \\
+Impurity-based tree importance & Not reported (biased with correlated features) \\
+PCA & Considered; not used (hinders parameter-level interpretation) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================== VII
+\section{Proposed Methodology}
+\label{sec:method}
+Fig.~\ref{fig:arch} shows the overall framework. The two datasets follow parallel but completely
+separate branches that share only the model families and the evaluation protocol.
+
+\begin{figure}[!t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=4mm and 5mm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum width=26mm,
+              minimum height=7mm, fill=blue!5},
+  ext/.style={box, fill=orange!8},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box] (raw) {Plastic road-lens data\\(13 parameters, 4 classes)};
+\node[box, below=of raw] (eda) {Validation \& EDA};
+\node[box, below=of eda] (split) {Stratified 80/20 split};
+\node[box, below=of split] (cv) {Pipelines + RandomizedSearchCV\\(5-fold CV, training set only)};
+\node[box, below=of cv] (sel) {CV-based model selection};
+\node[box, below=of sel] (test) {Single hold-out evaluation};
+\node[box, below left=5mm and -10mm of test] (shap) {SHAP explanation};
+\node[box, below right=5mm and -10mm of test] (rec) {Constrained\\recommendation};
+\node[box, below=14mm of test] (gui) {Interactive dashboard};
+\node[ext, right=12mm of eda] (sraw) {SECOM data\\(590 sensors, pass/fail)};
+\node[ext, below=of sraw] (spre) {Separate pipeline:\\missing filter, impute,\\variance, scale, SelectKBest};
+\node[ext, below=of spre] (scv) {Same six models,\\same CV protocol};
+\node[ext, below=of scv] (sres) {External-validation\\comparison + SHAP};
+\draw[arr] (raw)--(eda); \draw[arr] (eda)--(split); \draw[arr] (split)--(cv);
+\draw[arr] (cv)--(sel); \draw[arr] (sel)--(test); \draw[arr] (test)--(shap); \draw[arr] (test)--(rec);
+\draw[arr] (shap)--(gui); \draw[arr] (rec)--(gui);
+\draw[arr] (sraw)--(spre); \draw[arr] (spre)--(scv); \draw[arr] (scv)--(sres);
+\draw[arr, dashed] (sres.south) |- (gui.east);
+\end{tikzpicture}}
+\caption{Proposed predict--explain--recommend--validate framework. The SECOM branch (right) is
+processed independently and never merged with the primary data.}
+\label{fig:arch}
+\end{figure}
+
+% ================================================================== VIII
+\section{Machine-Learning Models}
+\label{sec:models}
+Six model families with different inductive biases are compared (Table~\ref{tab:models}), because the
+best model for a given manufacturing dataset cannot be known in advance. Logistic regression provides
+a linear, interpretable baseline. Decision trees~\cite{breiman1984} capture thresholds and
+interactions but have high variance. Random forests~\cite{breiman2001} reduce variance by bagging
+decorrelated trees, and XGBoost~\cite{chen2016} fits additive trees by regularised gradient boosting.
+Support vector machines~\cite{cortes1995} with an RBF kernel model smooth non-linear boundaries, and the
+multilayer perceptron~\cite{rumelhart1986} learns non-linear feature combinations.
+
+\begin{table}[!t]
+\caption{Candidate Models and Search Spaces}
+\label{tab:models}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{0.24\columnwidth}L{0.66\columnwidth}@{}}
+\toprule
+Model & Tuned hyperparameters \\
+\midrule
+Logistic regression & $C\in[10^{-3},10^{2}]$ (log), L1/L2/elastic-net ratio, saga solver \\
+Decision tree & depth, min.\ samples split/leaf, criterion \\
+Random forest & no.\ trees $\{100,200,300\}$, depth, min.\ split, max.\ features \\
+SVM & $C\in[10^{-2},10^{3}]$ (log), RBF/linear kernel, $\gamma$ \\
+XGBoost & no.\ trees, depth, learning rate, subsample, column subsample \\
+MLP & hidden layers, $L_2$ penalty $\alpha$, initial learning rate, max.\ iterations \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================== IX
+\section{Experimental Design}
+\label{sec:exp}
+The primary data are split into 1160 training and 291 test samples (stratified, random seed 42).
+Each model is tuned with randomised search~\cite{bergstra2012} over 15 configurations using stratified
+five-fold cross-validation~\cite{kohavi1995} on the training set only; the folds are identical for all
+models. The configuration with the highest cross-validated macro-F1 is refitted on the full training
+set. \emph{Model selection rule (declared before inspecting test results):} choose the model with the
+highest cross-validated macro-F1; models within 0.005 of the best are treated as tied and the tie is
+broken by cross-validated macro ROC-AUC. The test set is used exactly once per model, for reporting.
+
+A secondary binary experiment (Waste versus non-waste) is also run, since Waste is the only class that
+fails the standard. For SECOM (1253 training, 314 test samples, 21 test failures), cross-validated
+ROC-AUC is the primary selection metric, because the F1-score at a fixed threshold is unstable at a
+6.6\% positive rate; ties are broken by cross-validated average precision. A decision threshold
+maximising F1 is chosen from out-of-fold \emph{training} predictions and then applied to the test set.
+All experiments use Python~3.12, scikit-learn~1.9.1, XGBoost~3.4.1 and SHAP~0.54.1 on a laptop CPU;
+the complete pipeline runs in about six minutes.
+
+% ================================================================== X
+\section{Evaluation Metrics}
+\label{sec:metrics}
+With $TP$, $TN$, $FP$, $FN$ denoting true/false positives/negatives for a class,
+\begin{align}
+\mathrm{Accuracy} &= \frac{TP+TN}{TP+TN+FP+FN},\\
+\mathrm{Precision} &= \frac{TP}{TP+FP},\qquad \mathrm{Recall} = \frac{TP}{TP+FN},\\
+F_1 &= \frac{2\,\mathrm{Precision}\cdot\mathrm{Recall}}{\mathrm{Precision}+\mathrm{Recall}}.
+\end{align}
+For $K$ classes, macro averaging gives equal weight to every class:
+\begin{equation}
+F_1^{\text{macro}} = \frac{1}{K}\sum_{k=1}^{K} F_{1,k}.
+\end{equation}
+ROC-AUC~\cite{fawcett2006} is the probability that a randomly chosen positive is scored above a randomly
+chosen negative; for multi-class problems it is averaged over one-vs-rest problems. For SECOM, average
+precision (area under the precision--recall curve) is also reported because it is more informative
+under heavy imbalance~\cite{saito2015}. Confusion matrices, training time of the final configuration
+and per-sample inference time are reported as well.
+
+% ================================================================== XI
+\section{Explainability Framework}
+\label{sec:xai}
+Explanations allow engineers to check whether a model relies on plausible parameters, to diagnose
+individual predictions and to build trust before acting on a recommendation. SHAP assigns each feature
+$j$ a contribution $\phi_j$ such that
+\begin{equation}
+f_c(\mathbf{x}) = \phi_0 + \sum_{j=1}^{d}\phi_j,
+\end{equation}
+where $\phi_0$ is the expected model output and $\phi_j$ is the Shapley value of feature $j$ with
+respect to class probability $f_c$~\cite{lundberg2017}. We use the model-agnostic permutation
+estimator on the predicted probabilities, with 100 background samples drawn from the training set, so
+that identical explanations can be produced for any of the six models. Global importance is the mean
+$|\phi_j|$ over the test set; local explanations show $\phi_j$ for single predictions. Permutation
+importance (the drop in test macro-F1 when a feature is shuffled) is used as a cross-check. All
+attributions are interpreted as \emph{model associations}; they do not establish causal
+effects~\cite{pearl2009}.
+
+% ================================================================== XII
+\section{Process Recommendation Framework}
+\label{sec:rec}
+Given a current setting $\mathbf{x}_0$, the recommendation engine maximises
+\begin{equation}
+S(\mathbf{x}) = \hat{P}(\mathrm{T}\mid\mathbf{x}) - \alpha\,\hat{P}(\mathrm{W}\mid\mathbf{x})
+ - \beta\,\frac{1}{|\mathcal{C}|}\sum_{j\in\mathcal{C}}\frac{|x_j-x_{0,j}|}{r_j}
+\label{eq:score}
+\end{equation}
+over the controllable parameters $\mathcal{C}$, where $r_j$ is the observed range of parameter $j$ and
+$\alpha=1$, $\beta=0.2$. The last term penalises unnecessary deviation from the current process. By
+assumption (the dataset does not specify machine set-points), $\mathcal{C}$ contains the
+temperatures, filling, plasticizing and cycle times, closing force and shot volume; measured responses
+(peak pressures and forces, torques and screw position) are held fixed. A candidate is feasible only if
+\begin{equation}
+\ell_j \le x_j \le u_j\ \ \forall j \quad\text{and}\quad
+\min_{\mathbf{z}\in\mathcal{D}_{\text{tr}}}\lVert \tilde{\mathbf{x}}-\tilde{\mathbf{z}}\rVert_2 \le \tau,
+\label{eq:feas}
+\end{equation}
+where $[\ell_j,u_j]$ is the training range, $\tilde{\cdot}$ denotes standardisation and $\tau$ is the
+95th percentile of nearest-neighbour distances within the training set ($\tau=2.23$). The second
+condition keeps recommendations in regions supported by data, preventing the optimiser from exploiting
+model extrapolation. The search samples 1500 candidates uniformly and 1500 around $\mathbf{x}_0$, then
+performs two rounds of shrinking local refinement around the best feasible candidate. Test labels are
+never used. The output is a \emph{model-predicted lower-risk setting}, presented with the current and
+suggested values and the before/after predicted probabilities.
+
+% ================================================================== XIII
+\section{Results and Discussion}
+\label{sec:results}
+\subsection{Comparative Classification (RQ1)}
+Table~\ref{tab:results} reports held-out results for the four-class problem. Random forest and XGBoost
+differ by only 0.0008 in cross-validated macro-F1, far less than their fold-to-fold standard
+deviations; under the declared rule they are tied and random forest is selected on cross-validated
+ROC-AUC (0.989). On the test set, XGBoost is marginally higher in macro-F1 (0.933 versus 0.929) and
+random forest marginally higher in ROC-AUC (0.988 versus 0.987). The defensible conclusion is that the
+two tree ensembles perform best and are practically indistinguishable. Logistic regression is clearly
+weakest, indicating non-linear class boundaries.
+
+\begin{table*}[!t]
+\caption{Four-Class Results on the Plastic Road-Lens Hold-Out Test Set (291 Samples)}
+\label{tab:results}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Model & Accuracy & Precision$^{\dagger}$ & Recall$^{\dagger}$ & F1$^{\dagger}$ & ROC-AUC$^{\ddagger}$ & CV macro-F1 (mean $\pm$ sd) & Train (s) & Infer. (ms) \\
+\midrule
+Logistic regression & 0.828 & 0.845 & 0.829 & 0.829 & 0.949 & 0.867 $\pm$ 0.036 & 0.06 & 0.005 \\
+Decision tree       & 0.921 & 0.922 & 0.920 & 0.920 & 0.960 & 0.928 $\pm$ 0.024 & 0.004 & 0.002 \\
+\textbf{Random forest (selected)} & \textbf{0.931} & \textbf{0.932} & \textbf{0.928} & \textbf{0.929} & \textbf{0.988} & 0.949 $\pm$ 0.013 & 0.30 & 0.035 \\
+SVM                 & 0.921 & 0.925 & 0.919 & 0.920 & 0.984 & 0.921 $\pm$ 0.030 & 0.08 & 0.020 \\
+XGBoost             & 0.935 & 0.936 & 0.932 & 0.933 & 0.987 & 0.949 $\pm$ 0.009 & 0.15 & 0.011 \\
+MLP                 & 0.924 & 0.925 & 0.922 & 0.923 & 0.976 & 0.913 $\pm$ 0.034 & 0.20 & 0.006 \\
+\bottomrule
+\multicolumn{9}{@{}l}{\scriptsize $^{\dagger}$Macro average. $^{\ddagger}$Macro one-vs-rest. Training time is for the final configuration; inference time is per sample.}
+\end{tabular}
+\end{table*}
+
+The confusion matrix of the selected model (Fig.~\ref{fig:cm}) shows that all errors occur between
+adjacent quality levels: Waste is confused with Acceptable (6 cases) and Target with Inefficient
+(8 cases); no Waste lens is predicted as Target or Inefficient. Micro-averaged ROC curves are given in
+Fig.~\ref{fig:roc}. In the secondary binary experiment, random forest and XGBoost again tie
+(cross-validated F1 of 0.956 and 0.951); XGBoost is selected on cross-validated ROC-AUC and reaches a
+test Waste-class F1 of 0.951 with ROC-AUC 0.997 (random forest: F1 0.966, ROC-AUC 0.995).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.78\columnwidth]{plastic_confusion_best.png}
+\caption{Confusion matrix of the selected random forest on the hold-out test set.}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\columnwidth]{plastic_roc_curves.png}
+\caption{Micro-averaged one-vs-rest ROC curves of the six models (plastic road-lens test set).}
+\label{fig:roc}
+\end{figure}
+
+\subsection{Explainability (RQ2)}
+Fig.~\ref{fig:shap} shows global SHAP importance by class. Cycle time has the largest mean absolute
+contribution (0.098 in probability units), followed by plasticizing time (0.066), filling time (0.048)
+and peak injection pressure (0.044). For the Waste probability, peak injection pressure ranks second;
+for the Target probability, filling time ranks second. Fig.~\ref{fig:beeswarm} shows the per-sample
+distribution for the Waste class.
+
+Permutation importance ranks peak injection pressure first (0.068 drop in macro-F1), followed by
+clamping-force peak (0.032) and closing force (0.030), with cycle time fifth (0.007). The discrepancy
+is explained by correlated features: when cycle time is permuted, the forest can partly recover the
+same information from correlated parameters, so permutation importance understates it, whereas SHAP
+credits the feature the model actually uses. Combined with the exploratory evidence in
+Section~\ref{sec:eda}, the prominence of cycle time is best interpreted as a proxy for production run,
+not as a causal driver of optical uniformity.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{plastic_shap_global_by_class.png}
+\caption{Global SHAP importance (mean $|\phi_j|$) of the selected model, stacked by class.}
+\label{fig:shap}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{plastic_shap_summary_waste.png}
+\caption{SHAP summary for the predicted probability of Waste. Each point is a test sample; colour
+encodes the feature value.}
+\label{fig:beeswarm}
+\end{figure}
+
+\subsection{Process Recommendation (RQ3)}
+The engine was applied to the 233 test samples that the model did not already predict as Target
+(Table~\ref{tab:rec}). It found a feasible setting with a better score in 97.0\% of cases. Mean
+predicted Waste probability fell from 29.8\% to 8.6\% and mean predicted Target probability rose from
+2.4\% to 54.1\%, with a median mean absolute parameter change of 2.5\%. For the test sample with the
+highest predicted Waste risk, the predicted Waste probability fell from 98.8\% to 17.0\% and the Target
+probability rose from 0.0\% to 66.9\% (Table~\ref{tab:showcase}).
+
+These figures quantify what the \emph{model} predicts under constrained changes; they are not measured
+improvements. Because the model may partly encode production-run effects, the predicted gains should
+be regarded as an upper bound and as hypotheses for controlled trials.
+
+\begin{table}[!t]
+\caption{Recommendation Results on 233 Test Samples Not Predicted as Target (Model-Predicted)}
+\label{tab:rec}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Quantity & Before & After \\
+\midrule
+Mean $\hat{P}(\mathrm{Waste})$ & 29.8\% & 8.6\% \\
+Mean $\hat{P}(\mathrm{Target})$ & 2.4\% & 54.1\% \\
+Predicted class = Target & 0\% & 79.4\% \\
+Samples with improved score & \multicolumn{2}{c}{97.0\%} \\
+Median mean abs.\ parameter change & \multicolumn{2}{c}{2.5\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\caption{Example Recommendation for the Highest-Risk Test Sample}
+\label{tab:showcase}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Controllable parameter & Current & Suggested & Change \\
+\midrule
+Melt temperature ($^\circ$C) & 105.45 & 105.97 & +0.5\% \\
+Mould temperature ($^\circ$C) & 81.44 & 81.27 & $-$0.2\% \\
+Filling time (s) & 6.86 & 6.38 & $-$7.0\% \\
+Plasticizing time (s) & 3.18 & 3.61 & +13.4\% \\
+Cycle time (s) & 74.82 & 75.01 & +0.3\% \\
+Closing force (N) & 903.1 & 895.8 & $-$0.8\% \\
+Shot volume (cm$^3$) & 18.98 & 18.85 & $-$0.7\% \\
+\midrule
+$\hat{P}(\mathrm{Waste})$ & 98.8\% & 17.0\% & \\
+$\hat{P}(\mathrm{Target})$ & 0.0\% & 66.9\% & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================================================================== XIV
+\section{External Validation on SECOM (RQ4)}
+\label{sec:ext}
+Fig.~\ref{fig:secom} summarises the class imbalance and missingness of SECOM, and
+Table~\ref{tab:ext} compares the six models across the two datasets. Random forest is again selected
+(cross-validated ROC-AUC 0.706, tied with XGBoost at 0.709 and higher in average precision, 0.221
+versus 0.164). At its out-of-fold threshold of 0.28 it detects 12 of the 21 failing test entities
+(recall 0.57) at a precision of 0.16.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{secom_01_class_and_missing.png}
+\caption{SECOM class distribution (left) and percentage of missing values per sensor feature (right).}
+\label{fig:secom}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Primary Versus External Validation Performance}
+\label{tab:ext}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{Plastic lens (test)} & \multicolumn{2}{c}{SECOM} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & F1$^{\dagger}$ & ROC-AUC & CV ROC-AUC & Fail-F1$^{\ast}$ \\
+\midrule
+Logistic regression & 0.829 & 0.949 & 0.672 & 0.235 \\
+Decision tree & 0.920 & 0.960 & 0.602 & 0.171 \\
+Random forest & 0.929 & 0.988 & 0.706 & 0.253 \\
+SVM & 0.920 & 0.984 & 0.691 & 0.241 \\
+XGBoost & 0.933 & 0.987 & 0.709 & 0.170 \\
+MLP & 0.923 & 0.976 & 0.643 & 0.213 \\
+\bottomrule
+\multicolumn{5}{@{}l}{\scriptsize $^{\dagger}$Macro. $^{\ast}$Test set, threshold tuned on out-of-fold training predictions.}
+\end{tabular}
+\end{table}
+
+Several observations follow. (i) Random forest and XGBoost rank first and second by cross-validation on
+\emph{both} datasets, whereas the single decision tree drops from third to last, consistent with
+overfitting on noisy, high-dimensional sensor data. (ii) All models degrade from ROC-AUC of
+0.95--0.99 to 0.60--0.76, reflecting the much lower signal-to-noise ratio of SECOM. (iii) At the default
+threshold of 0.5, SVM and MLP never predict a failure (F1 = 0) despite reasonable ROC-AUC, while SVM
+reaches 93.3\% accuracy---illustrating why accuracy is misleading under imbalance and why threshold
+selection on training data is necessary. (iv) With only 21 test failures, test ROC-AUC has high variance
+(Fig.~\ref{fig:secomroc}); this is why selection relies on cross-validation. SHAP on the selected SECOM
+model identifies sensors F103, F059, F021 and F455 as most influential; since these are anonymised, no
+process recommendation is attempted for SECOM.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\columnwidth]{secom_roc_curves.png}
+\caption{ROC curves of the six models on the SECOM test set.}
+\label{fig:secomroc}
+\end{figure}
+
+In answer to RQ4, the \emph{framework} generalises: the same leakage-safe comparison, CV-based
+selection and SHAP workflow runs unchanged, and the tree ensembles remain the most reliable choices.
+\emph{Predictive performance} does not transfer, and no algorithm is universally best.
+
+% ================================================================== XV
+\section{Limitations}
+\label{sec:lim}
+\begin{enumerate}
+\item Both datasets are public and may not represent every industrial environment.
+\item Predictions and SHAP attributions are associational and do not establish causal relationships.
+\item Recommendations are model-based and have not been validated on a physical machine.
+\item The primary dataset is small (1451 samples, one machine, one product), and its classes may be
+confounded with production day; the day identifier is not available for group-wise validation.
+\item The set of controllable parameters is an assumption.
+\item SECOM has many anonymised features, missing values and only 104 failures; its random split does
+not measure performance under temporal drift.
+\item External validation shows transferability of the methodology, not of injection-moulding
+parameters to semiconductor manufacturing.
+\end{enumerate}
+
+% ================================================================== XVI
+\section{Future Work}
+\label{sec:future}
+Future work includes: validating recommendations through designed experiments on a moulding machine;
+using data with production-run identifiers and group-wise cross-validation; probability calibration
+and uncertainty quantification for recommendations; chronological splits, drift monitoring and
+resampling inside folds (e.g., SMOTE~\cite{chawla2002}) for SECOM; and model and data versioning for
+deployment.
+
+% ================================================================== XVII
+\section{Conclusion}
+\label{sec:concl}
+This paper presented a reproducible predict--explain--recommend--validate framework for manufacturing
+quality control. On the plastic road-lens dataset, tree ensembles classify four quality levels with
+about 93\% accuracy and 0.99 ROC-AUC; SHAP reveals the parameters the model relies on and, together with
+exploratory analysis, exposes a likely production-run confounder. A constrained, data-supported search
+produces small setting changes with large \emph{predicted} gains, which remain hypotheses for physical
+validation. External validation on SECOM shows that the methodology transfers while achievable
+performance is strongly domain dependent.
+
+% ================================================================== references
+\begin{thebibliography}{99}
+
+\bibitem{wuest2016}
+T.~Wuest, D.~Weimer, C.~Irgens, and K.-D. Thoben, ``Machine learning in manufacturing: Advantages,
+challenges, and applications,'' \emph{Production \& Manufacturing Research}, vol.~4, no.~1,
+pp.~23--45, 2016.
+
+\bibitem{koksal2011}
+G.~K\"oksal, \.{I}.~Batmaz, and M.~C. Testik, ``A review of data mining applications for quality
+improvement in manufacturing industry,'' \emph{Expert Systems with Applications}, vol.~38, no.~10,
+pp.~13448--13467, 2011.
+
+\bibitem{polenta2022}
+A.~Polenta, S.~Tomassini, N.~Falcionelli, P.~Contardo, A.~F. Dragoni, and P.~Sernani, ``A comparison
+of machine learning techniques for the quality classification of molded products,''
+\emph{Information}, vol.~13, no.~6, p.~272, 2022, doi: 10.3390/info13060272.
+
+\bibitem{secom}
+M.~McCann and A.~Johnston, ``SECOM,'' UCI Machine Learning Repository, 2008. [Online]. Available:
+\url{https://archive.ics.uci.edu/dataset/179/secom}
+
+\bibitem{breiman2001}
+L.~Breiman, ``Random forests,'' \emph{Machine Learning}, vol.~45, no.~1, pp.~5--32, 2001.
+
+\bibitem{breiman1984}
+L.~Breiman, J.~H. Friedman, R.~A. Olshen, and C.~J. Stone, \emph{Classification and Regression
+Trees}. Belmont, CA, USA: Wadsworth, 1984.
+
+\bibitem{chen2016}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proc. 22nd ACM SIGKDD
+Int. Conf. Knowledge Discovery and Data Mining}, 2016, pp.~785--794.
+
+\bibitem{cortes1995}
+C.~Cortes and V.~Vapnik, ``Support-vector networks,'' \emph{Machine Learning}, vol.~20, no.~3,
+pp.~273--297, 1995.
+
+\bibitem{rumelhart1986}
+D.~E. Rumelhart, G.~E. Hinton, and R.~J. Williams, ``Learning representations by back-propagating
+errors,'' \emph{Nature}, vol.~323, pp.~533--536, 1986.
+
+\bibitem{chawla2002}
+N.~V. Chawla, K.~W. Bowyer, L.~O. Hall, and W.~P. Kegelmeyer, ``SMOTE: Synthetic minority
+over-sampling technique,'' \emph{Journal of Artificial Intelligence Research}, vol.~16,
+pp.~321--357, 2002.
+
+\bibitem{he2009}
+H.~He and E.~A. Garcia, ``Learning from imbalanced data,'' \emph{IEEE Trans. Knowl. Data Eng.},
+vol.~21, no.~9, pp.~1263--1284, 2009.
+
+\bibitem{lundberg2017}
+S.~M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in
+\emph{Advances in Neural Information Processing Systems}, vol.~30, 2017.
+
+\bibitem{lundberg2020}
+S.~M. Lundberg \emph{et al.}, ``From local explanations to global understanding with explainable AI
+for trees,'' \emph{Nature Machine Intelligence}, vol.~2, no.~1, pp.~56--67, 2020.
+
+\bibitem{pedregosa2011}
+F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{Journal of Machine
+Learning Research}, vol.~12, pp.~2825--2830, 2011.
+
+\bibitem{kaufman2012}
+S.~Kaufman, S.~Rosset, C.~Perlich, and O.~Stitelman, ``Leakage in data mining: Formulation, detection,
+and avoidance,'' \emph{ACM Trans. Knowl. Discov. Data}, vol.~6, no.~4, 2012.
+
+\bibitem{bergstra2012}
+J.~Bergstra and Y.~Bengio, ``Random search for hyper-parameter optimization,'' \emph{Journal of
+Machine Learning Research}, vol.~13, pp.~281--305, 2012.
+
+\bibitem{kohavi1995}
+R.~Kohavi, ``A study of cross-validation and bootstrap for accuracy estimation and model selection,''
+in \emph{Proc. 14th Int. Joint Conf. Artificial Intelligence (IJCAI)}, 1995, pp.~1137--1143.
+
+\bibitem{fawcett2006}
+T.~Fawcett, ``An introduction to ROC analysis,'' \emph{Pattern Recognition Letters}, vol.~27, no.~8,
+pp.~861--874, 2006.
+
+\bibitem{saito2015}
+T.~Saito and M.~Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when
+evaluating binary classifiers on imbalanced datasets,'' \emph{PLoS ONE}, vol.~10, no.~3,
+p.~e0118432, 2015.
+
+\bibitem{pearl2009}
+J.~Pearl, \emph{Causality: Models, Reasoning, and Inference}, 2nd~ed. Cambridge, U.K.: Cambridge
+Univ. Press, 2009.
+
+\end{thebibliography}
+
+\end{document}

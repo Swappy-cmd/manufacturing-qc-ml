@@ -1,0 +1,14 @@
+,lower_fence,upper_fence,n_outliers,pct_outliers
+melt_temp,105.392,106.786,75,5.169
+mold_temp,80.647,81.917,344,23.708
+fill_time,5.044,8.372,249,17.161
+plasticizing_time,2.565,3.725,127,8.753
+cycle_time,73.575,76.895,0,0.0
+closing_force,869.9,933.1,0,0.0
+clamping_force_peak,896.55,944.15,40,2.757
+torque_peak,105.2,129.2,61,4.204
+torque_mean,99.078,111.004,148,10.2
+back_pressure_peak,143.95,148.35,19,1.309
+injection_pressure_peak,838.275,967.275,62,4.273
+screw_position_end_hold,8.65,8.97,176,12.13
+shot_volume,18.59,18.91,155,10.682

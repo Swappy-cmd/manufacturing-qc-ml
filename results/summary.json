@@ -1,0 +1,326 @@
+{
+  "python": "3.12.14",
+  "platform": "Linux-7.3.4-300.fc45.x86_64-x86_64-with-glibc2.44",
+  "versions": {
+    "pandas": "3.1.1",
+    "numpy": "2.5.5",
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.4.1",
+    "shap": "0.54.1",
+    "streamlit": "1.67.0"
+  },
+  "plastic_validation": {
+    "n_rows": 1451,
+    "n_features": 13,
+    "missing_cells": 0,
+    "missing_pct": 0.0,
+    "duplicate_rows": 0,
+    "duplicate_feature_rows": 0,
+    "non_numeric_features": [],
+    "labels": {
+      "1": 370,
+      "2": 406,
+      "3": 310,
+      "4": 365
+    }
+  },
+  "plastic_top_anova": [
+    {
+      "feature": "cycle_time",
+      "F": 12734.026215030488,
+      "p_value": 0.0
+    },
+    {
+      "feature": "injection_pressure_peak",
+      "F": 376.14380725458875,
+      "p_value": 1.4210527973664932e-180
+    },
+    {
+      "feature": "mold_temp",
+      "F": 368.8784902490387,
+      "p_value": 6.618050421772412e-178
+    },
+    {
+      "feature": "fill_time",
+      "F": 318.6063054169912,
+      "p_value": 8.511141684524421e-159
+    },
+    {
+      "feature": "shot_volume",
+      "F": 260.6491419631234,
+      "p_value": 3.1933807808121745e-135
+    },
+    {
+      "feature": "screw_position_end_hold",
+      "F": 258.17285682727936,
+      "p_value": 3.563641583916584e-134
+    }
+  ],
+  "plastic_outlier_rows_by_class": {
+    "Waste": 215,
+    "Acceptable": 46,
+    "Target": 106,
+    "Inefficient": 278
+  },
+  "split": {
+    "train": 1160,
+    "test": 291,
+    "train_class_counts": [
+      296,
+      324,
+      248,
+      292
+    ],
+    "test_class_counts": [
+      74,
+      82,
+      62,
+      73
+    ]
+  },
+  "primary_selection": {
+    "best": "Random Forest",
+    "why": "Random Forest selected. Models within 0.005 CV f1_macro of the best [Random Forest (0.9485), XGBoost (0.9493)] were treated as tied and the tie was broken by CV roc_auc_ovr (0.9893)."
+  },
+  "primary_best_confusion": [
+    [
+      68,
+      6,
+      0,
+      0
+    ],
+    [
+      2,
+      79,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      54,
+      8
+    ],
+    [
+      0,
+      0,
+      3,
+      70
+    ]
+  ],
+  "binary_selection": {
+    "best": "XGBoost",
+    "why": "XGBoost selected. Models within 0.005 CV f1 of the best [XGBoost (0.9512), Random Forest (0.9560)] were treated as tied and the tie was broken by CV roc_auc (0.9953)."
+  },
+  "shap_top": {
+    "cycle_time": 0.098,
+    "plasticizing_time": 0.0658,
+    "fill_time": 0.0481,
+    "injection_pressure_peak": 0.0436,
+    "closing_force": 0.0355,
+    "clamping_force_peak": 0.0299
+  },
+  "shap_top_waste": {
+    "cycle_time": 0.1125,
+    "injection_pressure_peak": 0.0719,
+    "plasticizing_time": 0.0508,
+    "fill_time": 0.0505,
+    "closing_force": 0.0352
+  },
+  "shap_top_target": {
+    "cycle_time": 0.1111,
+    "fill_time": 0.0681,
+    "plasticizing_time": 0.0317,
+    "mold_temp": 0.0237,
+    "closing_force": 0.0218
+  },
+  "permutation_top": [
+    {
+      "feature": "injection_pressure_peak",
+      "importance_mean": 0.0682,
+      "importance_std": 0.0169
+    },
+    {
+      "feature": "clamping_force_peak",
+      "importance_mean": 0.0316,
+      "importance_std": 0.0065
+    },
+    {
+      "feature": "closing_force",
+      "importance_mean": 0.0304,
+      "importance_std": 0.0064
+    },
+    {
+      "feature": "fill_time",
+      "importance_mean": 0.0094,
+      "importance_std": 0.0022
+    },
+    {
+      "feature": "cycle_time",
+      "importance_mean": 0.0067,
+      "importance_std": 0.0039
+    },
+    {
+      "feature": "mold_temp",
+      "importance_mean": 0.0039,
+      "importance_std": 0.0024
+    }
+  ],
+  "recommendation": {
+    "controllable": [
+      "melt_temp",
+      "mold_temp",
+      "fill_time",
+      "plasticizing_time",
+      "cycle_time",
+      "closing_force",
+      "shot_volume"
+    ],
+    "alpha": 1.0,
+    "beta": 0.2,
+    "nn_threshold": 2.22692520747367,
+    "n_samples": 233,
+    "pct_improved": 96.99570815450643,
+    "mean_P_waste_before": 0.29835797022178473,
+    "mean_P_waste_after": 0.08622500758210332,
+    "mean_P_target_before": 0.02365854574463235,
+    "mean_P_target_after": 0.5413826975809669,
+    "pct_pred_target_after": 79.39914163090128,
+    "median_mean_abs_change_pct": 2.520790480872979,
+    "showcase": {
+      "test_row": 97,
+      "P_waste": [
+        0.9879224627523118,
+        0.17
+      ],
+      "P_target": [
+        0.0,
+        0.6685144124168514
+      ],
+      "class": [
+        "Waste",
+        "Target"
+      ]
+    }
+  },
+  "secom": {
+    "eda": {
+      "n_rows": 1567,
+      "n_features": 590,
+      "missing_cells_pct": 4.537548808583821,
+      "features_gt50_missing": 28,
+      "features_any_missing": 538,
+      "constant_features": 116,
+      "class_counts": {
+        "Pass": 1463,
+        "Fail": 104
+      },
+      "time_span": [
+        "2008-07-19 11:55:00",
+        "2008-10-17 06:07:00"
+      ]
+    },
+    "best_name": "Random Forest",
+    "why": "Random Forest selected. Models within 0.005 CV roc_auc of the best [Random Forest (0.7056), XGBoost (0.7089)] were treated as tied and the tie was broken by CV average_precision (0.2213).",
+    "threshold": 0.28,
+    "cm_default": [
+      [
+        280,
+        13
+      ],
+      [
+        19,
+        2
+      ]
+    ],
+    "selected_features": [
+      "F014",
+      "F021",
+      "F028",
+      "F059",
+      "F064",
+      "F065",
+      "F070",
+      "F095",
+      "F100",
+      "F103",
+      "F114",
+      "F121",
+      "F122",
+      "F124",
+      "F125",
+      "F127",
+      "F129",
+      "F130",
+      "F160",
+      "F163",
+      "F180",
+      "F210",
+      "F213",
+      "F247",
+      "F249",
+      "F295",
+      "F298",
+      "F316",
+      "F348",
+      "F351",
+      "F365",
+      "F387",
+      "F430",
+      "F431",
+      "F434",
+      "F435",
+      "F436",
+      "F452",
+      "F455",
+      "F510"
+    ],
+    "n_train": 1253,
+    "n_test": 314,
+    "pos_weight": 14.096385542168674,
+    "test_fail": 21,
+    "shap_top": {
+      "F103": 0.0279,
+      "F059": 0.0199,
+      "F021": 0.019,
+      "F455": 0.0177,
+      "F213": 0.016,
+      "F247": 0.0155,
+      "F351": 0.0151,
+      "F130": 0.014
+    }
+  },
+  "rank_comparison": [
+    {
+      "Model": "Logistic Regression",
+      "Plastic rank": 6,
+      "SECOM rank": 4
+    },
+    {
+      "Model": "Decision Tree",
+      "Plastic rank": 3,
+      "SECOM rank": 6
+    },
+    {
+      "Model": "Random Forest",
+      "Plastic rank": 2,
+      "SECOM rank": 2
+    },
+    {
+      "Model": "SVM",
+      "Plastic rank": 4,
+      "SECOM rank": 3
+    },
+    {
+      "Model": "XGBoost",
+      "Plastic rank": 1,
+      "SECOM rank": 1
+    },
+    {
+      "Model": "MLP",
+      "Plastic rank": 5,
+      "SECOM rank": 5
+    }
+  ],
+  "runtime_min": 5.750280201435089
+}

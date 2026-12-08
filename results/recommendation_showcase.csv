@@ -1,0 +1,14 @@
+,Current,Recommended,Change,Change %,Controllable
+melt_temp,105.449,105.9725,0.5235,0.4965,True
+mold_temp,81.437,81.265,-0.172,-0.2112,True
+fill_time,6.864,6.3829,-0.4811,-7.0095,True
+plasticizing_time,3.1827,3.6098,0.4271,13.4195,True
+cycle_time,74.82,75.0113,0.1913,0.2557,True
+closing_force,903.1,895.8265,-7.2735,-0.8054,True
+clamping_force_peak,919.9,919.9,0.0,0.0,False
+torque_peak,120.5,120.5,0.0,0.0,False
+torque_mean,104.9,104.9,0.0,0.0,False
+back_pressure_peak,148.1,148.1,0.0,0.0,False
+injection_pressure_peak,933.1,933.1,0.0,0.0,False
+screw_position_end_hold,8.81,8.81,0.0,0.0,False
+shot_volume,18.98,18.8459,-0.1341,-0.7064,True

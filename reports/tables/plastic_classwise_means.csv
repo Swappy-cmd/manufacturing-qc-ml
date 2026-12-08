@@ -1,0 +1,14 @@
+,Waste,Acceptable,Target,Inefficient
+melt_temp,106.063,106.64,106.02,108.753
+mold_temp,81.107,81.227,81.151,81.807
+fill_time,6.949,6.993,6.543,9.272
+plasticizing_time,3.337,3.22,3.491,2.927
+cycle_time,74.819,74.827,75.714,75.639
+closing_force,898.962,910.196,894.246,902.448
+clamping_force_peak,915.337,926.983,915.033,918.601
+torque_peak,117.322,117.354,115.028,116.829
+torque_mean,103.284,105.218,102.719,105.111
+back_pressure_peak,146.53,146.156,146.331,145.923
+injection_pressure_peak,917.519,912.932,873.207,894.48
+screw_position_end_hold,8.791,8.825,8.72,8.885
+shot_volume,18.768,18.742,18.847,18.683
