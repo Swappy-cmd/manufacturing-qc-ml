@@ -1,4 +1,6 @@
 # Intelligent Manufacturing Quality Control
+
+**Team:** Swapnil Gupta (1RV24CS294) and Suhaas Raju Kiran (1RV24CS286), AI & ML experiential learning, RVCE (5th sem, 2026).
 **Comparative ML-Based Defect Prediction, Explainability and Process Recommendation**
 
 PREDICT → EXPLAIN → RECOMMEND → VALIDATE
